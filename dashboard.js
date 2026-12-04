@@ -548,11 +548,6 @@
     $('nav-overview')?.addEventListener('click', () => showView('overview'));
     $('nav-doctors').addEventListener('click', () => showView('doctors'));
     $('nav-patients').addEventListener('click', () => showView('patients'));
-    $('sidebar-toggle').addEventListener('click', () => {
-        const collapsed = $('sidebar').classList.toggle('collapsed');
-        $('sidebar-toggle').setAttribute('aria-expanded', String(!collapsed));
-        $('sidebar-toggle').setAttribute('aria-label', collapsed ? 'Perluas navigasi' : 'Ciutkan navigasi');
-    });
     document.querySelectorAll('[data-sort]').forEach(button => button.addEventListener('click', () => {
         if (sortKey === button.dataset.sort) sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
         else { sortKey = button.dataset.sort; sortDirection = 'asc'; }
@@ -612,6 +607,198 @@
     $('refresh').addEventListener('click', load);
     document.querySelectorAll('.close-dialog').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
 
+    if (isExtension && $('open-staff-login')) {
+        const staffDialog = $('staff-login-dialog');
+        const adminDialog = $('staff-admin-dialog');
+        const resetDialog = $('staff-reset-dialog');
+        const staffError = $('staff-login-error');
+        const settingsError = $('settings-error');
+        const settingsStatus = $('settings-status');
+        const connection = $('staff-connection');
+        const adminError = $('staff-admin-error');
+        const adminStatus = $('staff-admin-status');
+        const staffMessage = async (action, fields = {}) => {
+            const reply = await chrome.runtime.sendMessage({ action, ...fields });
+            if (!reply || reply.error) throw new Error(reply?.error || 'Muat ulang ekstensi lalu coba lagi.');
+            return reply.data;
+        };
+        const updateStaffStatus = ({ login, displayName }) => {
+            const label = displayName && displayName !== login ? `${displayName} (${login})` : login;
+            $('staff-session-status').textContent = label ? `Sesi perangkat ini: ${label}` : 'Masuk untuk sinkronisasi E-Klaim dan e-RM.';
+            $('staff-logout').hidden = !login;
+            $('staff-login-form').hidden = !!login;
+        };
+        const openStaffLogin = async () => {
+            staffError.textContent = '';
+            settingsError.textContent = '';
+            settingsStatus.textContent = '';
+            $('settings-form').reset();
+            staffDialog.showModal();
+            try {
+                const settings = await chrome.storage.local.get(['eklaim_supabase_url', 'eklaim_supabase_key', 'eklaim_encryption_password', 'eklaim_dashboard_admin_email']);
+                $('settings-url').value = settings.eklaim_supabase_url || '';
+                $('settings-key').value = settings.eklaim_supabase_key || '';
+                $('settings-password').value = settings.eklaim_encryption_password || '';
+                $('settings-admin-email').value = settings.eklaim_dashboard_admin_email || '';
+                connection.open = !settings.eklaim_supabase_url || !settings.eklaim_supabase_key;
+                updateStaffStatus(await staffMessage('staffStatus'));
+            } catch (error) { staffError.textContent = error.message; }
+        };
+        $('open-staff-login').hidden = false;
+        $('staff-controls').hidden = false;
+        $('open-staff-login').addEventListener('click', openStaffLogin);
+        $('apply-settings-import').addEventListener('click', () => {
+            settingsError.textContent = '';
+            settingsStatus.textContent = '';
+            try {
+                const imported = JSON.parse(atob($('settings-import').value.trim()));
+                if (typeof imported?.url !== 'string' || !imported.url.trim() || typeof imported.key !== 'string' || !imported.key.trim()) throw new Error();
+                $('settings-url').value = imported.url;
+                $('settings-key').value = imported.key;
+                $('settings-import').value = '';
+                settingsStatus.textContent = 'Klik Simpan pengaturan untuk memakai konfigurasi ini.';
+            } catch (_) { settingsError.textContent = 'Teks konfigurasi tidak valid.'; }
+        });
+        $('copy-settings').addEventListener('click', async () => {
+            settingsError.textContent = '';
+            settingsStatus.textContent = '';
+            const url = $('settings-url').value.trim();
+            const key = $('settings-key').value.trim();
+            try {
+                if (!url || !key) throw new Error('Isi Supabase URL dan Anon Key terlebih dahulu.');
+                await navigator.clipboard.writeText(btoa(JSON.stringify({ url, key })));
+                settingsStatus.textContent = 'Teks konfigurasi tersalin.';
+            } catch (error) { settingsError.textContent = error.message; }
+        });
+        $('settings-form').addEventListener('submit', async event => {
+            event.preventDefault();
+            const button = event.currentTarget.querySelector('button[type="submit"]');
+            button.disabled = true;
+            settingsError.textContent = '';
+            settingsStatus.textContent = '';
+            const url = $('settings-url').value.trim().replace(/\/$/, '');
+            const key = $('settings-key').value.trim();
+            const email = $('settings-admin-email').value.trim();
+            try {
+                if (!!url !== !!key) throw new Error('Isi URL dan Anon Key, atau kosongkan keduanya.');
+                if (url) {
+                    const parsed = new URL(url);
+                    if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password) throw new Error('URL Supabase harus berupa alamat HTTPS proyek.');
+                    const origins = [`${parsed.origin}/*`];
+                    if (!await chrome.permissions.contains({ origins }) && !await chrome.permissions.request({ origins })) throw new Error('Izin akses alamat Supabase belum diberikan.');
+                }
+                await chrome.storage.local.set({
+                    eklaim_supabase_url: url, eklaim_supabase_key: key,
+                    eklaim_encryption_password: $('settings-password').value,
+                    eklaim_dashboard_admin_email: email
+                });
+                config = { url, key };
+                $('login-email').value = email;
+                updateStaffStatus(await staffMessage('staffStatus'));
+                settingsStatus.textContent = 'Pengaturan berhasil disimpan.';
+            } catch (error) { settingsError.textContent = error.message; }
+            finally { button.disabled = false; }
+        });
+        const submit = (form, output, callback) => form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const button = form.querySelector('button[type="submit"]');
+            const password = form.querySelector('input[type="password"]');
+            button.disabled = true;
+            output.textContent = '';
+            try { await callback(); }
+            catch (error) { output.textContent = error.message; }
+            finally { password.value = ''; button.disabled = false; }
+        });
+        submit($('staff-login-form'), staffError, async () => {
+            updateStaffStatus(await staffMessage('staffLogin', {
+                username: $('staff-login-name').value,
+                password: $('staff-login-password').value
+            }));
+        });
+        $('staff-logout').addEventListener('click', async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            staffError.textContent = '';
+            try { await staffMessage('staffLogout'); updateStaffStatus({ login: '' }); }
+            catch (error) { staffError.textContent = error.message; }
+            finally { button.disabled = false; }
+        });
+
+        const manage = payload => EklaimDashboardAuth.cloud(config, session, 'manage-staff', {
+            method: 'POST', body: JSON.stringify(payload)
+        }, '/functions/v1/');
+        let resetUsername;
+        const refreshAccounts = async () => {
+            const list = $('staff-list');
+            list.replaceChildren();
+            const accounts = await manage({ action: 'list' });
+            if (!accounts.length) list.textContent = 'Belum ada akun petugas.';
+            for (const { display_name, username, active } of accounts) {
+                const row = document.createElement('div');
+                row.className = 'detail-item';
+                const label = document.createElement('p');
+                label.textContent = `${display_name} (${username}) · ${active ? 'Aktif' : 'Nonaktif'}`;
+                row.append(label);
+                if (active) {
+                    const buttons = document.createElement('div');
+                    buttons.className = 'controls';
+                    const reset = document.createElement('button');
+                    reset.className = 'button secondary';
+                    reset.textContent = 'Reset password';
+                    reset.addEventListener('click', () => {
+                        resetUsername = username;
+                        $('staff-reset-user').textContent = username;
+                        $('staff-reset-error').textContent = '';
+                        resetDialog.showModal();
+                    });
+                    const disable = document.createElement('button');
+                    disable.className = 'button secondary';
+                    disable.textContent = 'Nonaktifkan';
+                    disable.addEventListener('click', async () => {
+                        if (!confirm(`Nonaktifkan akses ${username} di semua perangkat?`)) return;
+                        disable.disabled = true;
+                        adminError.textContent = '';
+                        try {
+                            await manage({ action: 'disable', username });
+                            adminStatus.textContent = 'Akses petugas dinonaktifkan.';
+                            await refreshAccounts();
+                        } catch (error) { adminError.textContent = error.message; }
+                        finally { disable.disabled = false; }
+                    });
+                    buttons.append(reset, disable);
+                    row.append(buttons);
+                }
+                list.append(row);
+            }
+        };
+        $('open-staff-admin').addEventListener('click', async () => {
+            if (session?.role !== 'admin') return;
+            adminError.textContent = '';
+            adminStatus.textContent = 'Memuat akun petugas…';
+            adminDialog.showModal();
+            try { await refreshAccounts(); }
+            catch (error) { adminError.textContent = error.message; }
+            finally { adminStatus.textContent = ''; }
+        });
+        submit($('staff-create-form'), adminError, async () => {
+            await manage({
+                action: 'create', username: $('staff-create-username').value,
+                name: $('staff-create-name').value, password: $('staff-create-password').value
+            });
+            $('staff-create-form').reset();
+            adminStatus.textContent = 'Akun petugas dibuat.';
+            await refreshAccounts();
+        });
+        submit($('staff-reset-form'), $('staff-reset-error'), async () => {
+            await manage({ action: 'reset', username: resetUsername, password: $('staff-reset-password').value });
+            resetDialog.close();
+            adminStatus.textContent = 'Password baru disimpan.';
+        });
+        for (const dialog of [staffDialog, adminDialog, resetDialog]) {
+            dialog.addEventListener('close', () => { dialog.querySelector('input[type="password"]').value = ''; });
+        }
+    }
+
     async function offerBrowserSave(email, password) {
         if (typeof PasswordCredential !== 'function' || !navigator.credentials?.store) return;
         try { await navigator.credentials.store(new PasswordCredential({ id: email, password })); } catch (_) { /* Browser can decline password storage. */ }
@@ -667,40 +854,6 @@
         $('dashboard-shell').hidden = true; $('login-screen').hidden = false;
     });
 
-    $('open-settings').addEventListener('click', async () => {
-        const settings = await chrome.storage.local.get(['eklaim_supabase_url', 'eklaim_supabase_key', 'eklaim_user_identity', 'eklaim_encryption_password', 'eklaim_dashboard_admin_email']);
-        $('settings-url').value = settings.eklaim_supabase_url || '';
-        $('settings-key').value = settings.eklaim_supabase_key || '';
-        $('settings-user').value = settings.eklaim_user_identity || '';
-        $('settings-password').value = settings.eklaim_encryption_password || '';
-        $('settings-admin-email').value = settings.eklaim_dashboard_admin_email || '';
-        $('settings-error').textContent = '';
-        $('settings-dialog').showModal();
-    });
-    $('settings-form').addEventListener('submit', async event => {
-        event.preventDefault();
-        const url = $('settings-url').value.trim().replace(/\/$/, '');
-        const key = $('settings-key').value.trim();
-        try {
-            if (!!url !== !!key) throw new Error('Isi URL dan Anon Key, atau kosongkan keduanya.');
-            if (url) {
-                const parsed = new URL(url);
-                if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password) throw new Error('URL Supabase harus berupa alamat HTTPS proyek.');
-                const origins = [`${parsed.origin}/*`];
-                if (!await chrome.permissions.contains({ origins }) && !await chrome.permissions.request({ origins })) throw new Error('Izin akses alamat Supabase belum diberikan.');
-            }
-            await chrome.storage.local.set({
-                eklaim_supabase_url: url, eklaim_supabase_key: key,
-                eklaim_user_identity: $('settings-user').value.trim() || 'Anonim',
-                eklaim_encryption_password: $('settings-password').value,
-                eklaim_dashboard_admin_email: $('settings-admin-email').value.trim()
-            });
-            config = { url, key };
-            $('login-email').value = $('settings-admin-email').value.trim();
-            $('settings-dialog').close();
-            notify('Pengaturan berhasil disimpan.');
-        } catch (error) { $('settings-error').textContent = error.message; }
-    });
 
     if (isExtension) chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local' || source.value !== 'local') return;
@@ -711,7 +864,7 @@
     if (isExtension) {
         const sepToggle = $('dashboard-sep-toggle');
         const setSepToggle = enabled => {
-            sepToggle.textContent = enabled ? '💡 Tanda SEP: Nyala' : '💡 Tanda SEP: Mati';
+            sepToggle.textContent = enabled ? 'Tanda SEP: Nyala' : 'Tanda SEP: Mati';
             sepToggle.setAttribute('aria-pressed', String(enabled));
         };
         sepToggle.hidden = false;
@@ -733,13 +886,12 @@
         });
         $('login-email-label').hidden = false;
         $('login-email').required = true;
-        $('login-form').appendChild($('open-settings'));
+        $('login-caption').textContent = 'Masuk sebagai pengelola untuk membuka dashboard perangkat.';
         chrome.storage.local.get(['eklaim_supabase_url', 'eklaim_supabase_key', 'eklaim_dashboard_admin_email']).then(settings => {
             config = { url: settings.eklaim_supabase_url || '', key: settings.eklaim_supabase_key || '' };
             if (!$('login-email').value && settings.eklaim_dashboard_admin_email) $('login-email').value = settings.eklaim_dashboard_admin_email;
         });
     } else {
-        $('open-settings').hidden = true;
         $('refresh').hidden = true;
         $('publish').hidden = true;
         $('undated').hidden = true;
