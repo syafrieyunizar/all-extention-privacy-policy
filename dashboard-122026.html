@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard Resume Medis</title>
+  <link rel="stylesheet" href="dashboard.css?v=3.0.3">
+</head>
+<body>
+  <section id="login-screen" class="login-screen" aria-labelledby="login-title">
+    <header class="topbar"><span class="header-title">E-Klaim Helper</span></header>
+    <div class="login-frame">
+      <div class="login-intro">
+        <h1 id="login-title">Dashboard Resume Medis</h1>
+        <p id="login-caption">Masukkan password dashboard untuk melihat data bersama.</p>
+      </div>
+      <form id="login-form" class="login-card">
+        <div class="settings-fields"><label id="login-email-label" hidden>Email akun pengelola<input id="login-email" name="username" type="email" autocomplete="username"></label><label>Password<input id="login-password" name="password" type="password" autocomplete="current-password" required></label></div>
+        <p id="login-error" class="error" role="alert"></p>
+        <div class="login-actions">
+          <button class="button primary" type="submit">Masuk dashboard</button>
+          <button id="open-staff-login" class="button secondary" type="button" hidden>Akun dan pengaturan sinkronisasi</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <div class="shell" id="dashboard-shell" hidden>
+    <header class="topbar">
+      <span class="header-title">E-Klaim Helper</span>
+      <nav class="dashboard-nav" aria-label="Halaman dashboard">
+        <button id="nav-overview" class="nav-item active" type="button" aria-current="page">Dashboard utama</button>
+        <button id="nav-doctors" class="nav-item" type="button">Kinerja per DPJP</button>
+        <button id="nav-patients" class="nav-item" type="button">Rincian pasien</button>
+      </nav>
+      <div class="top-actions"><button id="dashboard-sep-toggle" class="button secondary" type="button" aria-pressed="false" title="Tandai nomor SEP yang tercatat di dashboard perangkat pada e-RM" hidden>Tanda SEP: Mati</button><button id="logout" class="button secondary" type="button">Keluar</button></div>
+    </header>
+    <main id="dashboard-main">
+        <div class="workspace-heading">
+          <div>
+            <h1>Perkembangan Resume Medis</h1>
+            <p id="source-caption">Data tersimpan di perangkat ini.</p>
+          </div>
+          <div class="controls" id="staff-controls" hidden>
+            <button id="open-staff-admin" class="button secondary" type="button">Kelola akun petugas</button>
+          </div>
+        </div>
+        <div class="dashboard-controls controls">
+          <label>Bulan pulang <input id="month" type="month"></label>
+          <label id="source-label" hidden>Sumber data <select id="source"><option value="shared">Data bersama</option><option value="local">Perangkat ini (pengelola)</option></select></label>
+          <div class="toolbar-actions">
+            <button class="button secondary" id="refresh" type="button">Muat ulang</button><button class="button secondary" id="prepare-unfinished" type="button" hidden>Evaluasi Resume</button><button class="button primary" id="publish" type="button">Kirim ke Supabase</button>
+          </div>
+        </div>
+        <p id="published-link" class="message" hidden>Tautan bulan ini: <a id="published-url" target="_blank" rel="noopener noreferrer"></a></p><p id="message" class="message" role="status" aria-live="polite"></p>
+        <section id="overview-view" aria-labelledby="overview-heading">
+          <section class="metrics" aria-label="Ringkasan bulan">
+            <article class="metric"><span class="metric-label">Total pasien</span><strong id="total">0</strong><span class="metric-note">Pasien dalam periode</span></article>
+            <article class="metric"><span class="metric-label">Resume selesai</span><strong id="done">0 <small>/ 0</small></strong><span class="metric-note" id="done-percent">0% dari seluruh pasien</span></article>
+            <article class="metric"><span class="metric-label">Berkas lengkap</span><strong id="complete">0 <small>/ 0</small></strong><span class="metric-note">Dari pasien dengan resume selesai</span></article>
+            <article class="metric"><span class="metric-label">Perlu dilengkapi</span><strong id="incomplete">0</strong><span class="metric-note">Resume selesai, berkas belum lengkap</span></article>
+          </section>
+          <div class="panel overview-panel">
+            <div class="overview-heading"><h2 id="overview-heading">Ringkasan per DPJP</h2><span id="overview-count" class="count-pill">0 dokter</span></div>
+            <p class="overview-note">Belum selesai mencakup resume belum ada dan yang belum diperiksa.</p>
+            <table class="overview-table"><thead><tr><th>No.</th><th>Dokter DPJP</th><th>Resume selesai</th><th>Belum selesai</th></tr></thead><tbody id="overview-doctors"></tbody></table>
+            <p class="empty" id="overview-empty" hidden>Belum ada data dokter untuk periode ini.</p>
+          </div>
+        </section>
+        <section id="doctors-view" aria-labelledby="doctors-heading" hidden>
+          <section class="panel doctors-panel">
+            <div class="section-heading"><div><h2 id="doctors-heading">Penyelesaian per DPJP</h2><p>Diurutkan berdasarkan persentase resume yang belum selesai, lalu jumlah berkas yang perlu dilengkapi.</p></div><div class="doctor-search-controls"><label class="search-label"><span class="sr-only">Cari nama dokter DPJP</span><input id="doctor-search" type="search" placeholder="Cari nama dokter" autocomplete="off"></label><span class="count-pill" id="doctor-count" aria-live="polite">0 dokter</span></div></div>
+            <div class="table-wrap"><table class="doctor-table"><thead><tr><th>Dokter DPJP</th><th>Resume medis</th><th>Status kelengkapan berkas</th></tr></thead><tbody id="doctors"></tbody></table></div>
+            <p class="empty" id="doctors-empty" hidden>Belum ada data dokter untuk periode ini.</p>
+          </section>
+        </section>
+        <section id="patients-view" class="panel patients-panel" aria-labelledby="patients-heading" hidden>
+          <div class="section-heading"><h2 id="patients-heading" tabindex="-1">Daftar pasien</h2><div class="patient-controls"><label class="search-label"><span class="sr-only">Cari pasien atau DPJP</span><input id="search" type="search" placeholder="Cari nama, SEP, RM, atau DPJP"></label><button id="undated" hidden class="button secondary" type="button">Tanggal belum tersedia <span id="undated-count">0</span></button></div></div>
+          <div class="filter-bar" aria-label="Filter pasien">
+            <details class="filter-menu" id="doctor-filter"><summary>Dokter DPJP <span id="doctor-filter-count">Semua</span></summary><div class="filter-popover"><label class="doctor-filter-search">Cari DPJP<input id="doctor-filter-search" type="search" autocomplete="off" aria-controls="doctor-filter-list"></label><div class="filter-list" id="doctor-filter-list"></div><p id="doctor-filter-no-match" class="doctor-filter-no-match" role="status" hidden>Tidak ada dokter yang cocok.</p><button class="filter-clear" type="button" data-clear-filter="doctor">Tampilkan semua</button></div></details>
+            <details class="filter-menu" id="room-filter"><summary>Ruangan <span id="room-filter-count">Semua</span></summary><div class="filter-popover"><div class="filter-list" id="room-filter-list"></div><button class="filter-clear" type="button" data-clear-filter="room">Tampilkan semua</button></div></details>
+            <label class="unfinished-filter"><input id="only-unfinished" type="checkbox"> Resume belum selesai</label>
+            <form id="date-filter" class="date-range" aria-label="Filter rentang tanggal">
+              <label>Jenis tanggal<select id="date-field"><option value="tglMasuk">Tanggal masuk</option><option value="tglPulang" selected>Tanggal pulang</option></select></label>
+              <label>Dari<input id="date-from" type="date"></label><label>Sampai<input id="date-to" type="date"></label>
+              <button type="submit" class="button secondary">Terapkan tanggal</button>
+              <button id="date-clear" type="button" class="button secondary">Hapus tanggal</button>
+            </form>
+            <div class="mobile-sort"><label>Urutkan<select id="mobile-sort"><option value="tglPulang">Tanggal pulang</option><option value="tglMasuk">Tanggal masuk</option><option value="ruangan">Ruangan</option><option value="dpjp">DPJP</option><option value="status">Resume medis</option><option value="completeness">Kelengkapan berkas</option></select></label><button id="mobile-direction" class="button secondary" type="button">Naik ↑</button></div>
+            <span id="date-error" class="error" role="status"></span>
+            <span id="patient-result-count" class="filter-result" aria-live="polite"></span>
+          </div>
+          <div class="table-wrap"><table class="patient-table"><thead><tr><th>No.</th><th data-sort-header="tglMasuk"><button class="sort-button" type="button" data-sort="tglMasuk">Masuk <span aria-hidden="true"></span></button></th><th data-sort-header="tglPulang"><button class="sort-button" type="button" data-sort="tglPulang">Pulang <span aria-hidden="true"></span></button></th><th>Nomor SEP</th><th>Nama</th><th>Nomor RM</th><th data-sort-header="ruangan"><button class="sort-button" type="button" data-sort="ruangan">Ruangan <span aria-hidden="true"></span></button></th><th data-sort-header="dpjp"><button class="sort-button" type="button" data-sort="dpjp">DPJP <span aria-hidden="true"></span></button></th><th data-sort-header="status"><button class="sort-button" type="button" data-sort="status">Resume medis <span aria-hidden="true"></span></button></th><th data-sort-header="completeness"><button class="sort-button" type="button" data-sort="completeness">Kelengkapan berkas <span aria-hidden="true"></span></button></th></tr></thead><tbody id="patients"></tbody></table></div>
+          <p class="empty" id="patients-empty" hidden>Belum ada pasien pada tampilan ini.</p>
+          <nav class="patient-pagination controls" aria-label="Halaman daftar pasien">
+            <label>Pasien per halaman<select id="patient-page-size"><option>5</option><option selected>10</option><option>25</option><option>50</option><option>100</option></select></label>
+            <button id="patient-prev" type="button" class="button secondary">Sebelumnya</button>
+            <span id="patient-page-status" role="status"></span>
+            <button id="patient-next" type="button" class="button secondary">Berikutnya</button>
+          </nav>
+        </section>
+    </main>
+  </div>
+
+  <dialog id="details-dialog" aria-labelledby="details-title"><div class="dialog-head"><div><p class="eyebrow">RINCIAN BERKAS</p><h2 id="details-title">Catatan</h2></div><button class="icon-button close-dialog" type="button" aria-label="Tutup">×</button></div><div id="details-body" class="details-body"></div><div class="dialog-footer"><button class="button secondary close-dialog" type="button">Tutup</button></div></dialog>
+
+  <dialog id="publish-dialog" aria-labelledby="publish-title"><form id="publish-form"><h2 id="publish-title">Terbitkan dashboard</h2><p>Masukkan password dashboard saat ini. Untuk dashboard baru, masukkan password yang akan digunakan. Untuk mengganti password, isi juga password baru dan konfirmasinya.</p><div class="settings-fields"><label>Password saat ini atau untuk dashboard baru<input id="publish-password" type="password" required autocomplete="off"></label><label>Password baru (opsional, minimal 8 karakter)<input id="publish-new-password" type="password" autocomplete="new-password"></label><label>Konfirmasi password baru<input id="publish-confirm-password" type="password" autocomplete="new-password"></label></div><p id="publish-error" class="error" role="alert"></p><div class="dialog-footer"><button type="button" class="button secondary close-dialog">Batal</button><button type="submit" class="button primary">Enkripsi dan kirim</button></div></form></dialog>
+  <dialog id="prepare-dialog" aria-labelledby="prepare-title"><form id="prepare-form"><h2 id="prepare-title">Evaluasi Resume</h2><p id="prepare-summary"></p><fieldset class="prepare-options"><legend>Pilih satu atau lebih</legend><label><input type="checkbox" name="evaluation" value="belum"> Sudah diperiksa, tapi belum ada resume</label><label><input type="checkbox" name="evaluation" value="pending"> Belum diperiksa</label><label><input type="checkbox" name="evaluation" value="dpjp"> DPJP kosong</label></fieldset><div class="settings-fields"><label>Email admin Supabase<input id="prepare-email" type="email" autocomplete="username" required></label><label>Password admin Supabase<input id="prepare-password" type="password" autocomplete="current-password" required></label></div><p id="prepare-error" class="error" role="alert"></p><div class="dialog-footer"><button type="button" class="button secondary close-dialog">Batal</button><button type="submit" class="button primary">Verifikasi dan siapkan</button></div></form></dialog>
+  <dialog id="staff-login-dialog" aria-labelledby="staff-login-title">
+    <div class="dialog-head"><h2 id="staff-login-title">Akun dan pengaturan sinkronisasi</h2><button class="icon-button close-dialog" type="button" aria-label="Tutup">×</button></div>
+    <p id="staff-session-status" role="status"></p>
+    <form id="staff-login-form">
+      <div class="settings-fields">
+        <label>Username petugas atau email pengelola<input id="staff-login-name" autocomplete="username" autocapitalize="none" required></label>
+        <label>Password<input id="staff-login-password" type="password" autocomplete="current-password" required></label>
+      </div>
+      <button class="button primary" type="submit">Masuk untuk sinkronisasi</button>
+    </form>
+    <button class="button secondary" id="staff-logout" type="button" hidden>Keluar dari perangkat ini</button>
+    <p id="staff-login-error" class="error" role="alert"></p>
+    <details id="staff-connection">
+      <summary>Pengaturan koneksi</summary>
+      <form id="settings-form">
+        <div class="settings-fields">
+          <label>Impor teks konfigurasi<input id="settings-import" type="text" autocomplete="off"></label>
+          <div class="controls"><button id="apply-settings-import" class="button secondary" type="button">Impor</button><button id="copy-settings" class="button secondary" type="button">Salin teks konfigurasi</button></div>
+          <label>Supabase URL<input id="settings-url" type="url" placeholder="https://project.supabase.co" autocomplete="url"></label>
+          <label>Anon Key<input id="settings-key" type="password" autocomplete="off"></label>
+          <label>Email akun pengelola Supabase <span>(opsional)</span><input id="settings-admin-email" type="email" autocomplete="off"></label>
+          <label>Password catatan lama <span>(opsional)</span><input id="settings-password" type="password" autocomplete="off"></label>
+        </div>
+        <p id="settings-status" role="status"></p>
+        <p id="settings-error" class="error" role="alert"></p>
+        <button class="button primary" type="submit">Simpan pengaturan</button>
+      </form>
+    </details>
+  </dialog>
+  <dialog id="staff-admin-dialog" aria-labelledby="staff-admin-title">
+    <div class="dialog-head"><h2 id="staff-admin-title">Kelola akun petugas</h2><button class="icon-button close-dialog" type="button" aria-label="Tutup">×</button></div>
+    <form id="staff-create-form">
+      <div class="settings-fields">
+        <label>Nama petugas<input id="staff-create-name" maxlength="120" autocomplete="off" required></label>
+        <label>Username<input id="staff-create-username" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,31}" title="3–32 huruf, angka, strip, atau garis bawah" autocapitalize="none" autocomplete="off" required></label>
+        <label>Password awal (minimal 6 karakter)<input id="staff-create-password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label>
+      </div>
+      <button class="button primary" type="submit">Buat akun</button>
+    </form>
+    <p id="staff-admin-status" role="status"></p>
+    <p id="staff-admin-error" class="error" role="alert"></p>
+    <div id="staff-list"></div>
+  </dialog>
+  <dialog id="staff-reset-dialog" aria-labelledby="staff-reset-title">
+    <div class="dialog-head"><h2 id="staff-reset-title">Reset password</h2><button class="icon-button close-dialog" type="button" aria-label="Tutup">×</button></div>
+    <form id="staff-reset-form">
+      <p id="staff-reset-user"></p>
+      <div class="settings-fields"><label>Password baru (minimal 6 karakter)<input id="staff-reset-password" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></label></div>
+      <p id="staff-reset-error" class="error" role="alert"></p>
+      <button class="button primary" type="submit">Simpan password</button>
+    </form>
+  </dialog>
+  <script src="dashboard-config.js"></script><script src="dashboard-auth.js"></script><script src="dashboard-snapshot.js?v=20261118-session1"></script><script src="dashboard-core.js?v=2.3.4"></script><script src="dashboard.js?v=3.0.3"></script>
+</body>
+</html>
