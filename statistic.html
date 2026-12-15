@@ -13,6 +13,11 @@
     .page { max-width:1280px; margin:auto; padding:24px; }
     header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px; }
     h1 { margin:0; font-size:24px; }
+    main h2 { margin:0 0 12px; font-size:18px; }
+    .monthly { margin-bottom:32px; }
+    .monthly .filters { align-items:end; }
+    .monthly-status { min-height:21px; margin:8px 0; color:var(--muted); }
+    button:disabled { opacity:.5; cursor:not-allowed; }
     .sub { color:var(--muted); margin:4px 0 0; }
     .filters,.cards { display:flex; flex-wrap:wrap; gap:10px; }
     input,select,button { min-height:40px; border:1px solid var(--line); border-radius:8px; background:#fff; padding:8px 12px; color:var(--ink); }
@@ -57,14 +62,32 @@
       <button id="refresh" class="primary">Muat ulang</button>
     </header>
 
+    <section class="monthly" aria-labelledby="monthlyTitle">
+      <h2 id="monthlyTitle">Rekap penggunaan AI bulanan</h2>
+      <div class="filters">
+        <label>Bulan (WITA)<input type="month" id="reportMonth" required></label>
+        <button type="button" id="exportMonthly" disabled>Unduh CSV</button>
+      </div>
+      <p id="monthlyStatus" class="monthly-status" role="status"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Extension</th><th scope="col">Provider</th><th scope="col">Model</th><th scope="col">API call</th><th scope="col">Berhasil</th><th scope="col">Gagal</th><th scope="col">Karakter input</th><th scope="col">Karakter output</th></tr></thead>
+          <tbody id="monthlyRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <h2>Detail aktivitas</h2>
     <div class="filters">
       <select id="app" aria-label="Aplikasi">
         <option value="resume-medis-reviewer">Resume Medis Reviewer</option>
         <option value="eklaim-koding-assistant">eKlaim Koding Assistant</option>
         <option value="soap-gen">SOAP Generator</option>
+        <option value="magic-soap">Magic SOAP</option>
         <option value="icd-search-helper">ICD Search Helper</option>
         <option value="netmedic-rsdkh">Netmedic RSDKH</option>
         <option value="claim-clarify">Claim Clarify</option>
+        <option value="claim-clarify-cost-correction">Claim Clarify — Perbaikan Biaya</option>
       </select>
       <select id="days" aria-label="Periode">
         <option value="7">7 hari</option>
@@ -132,10 +155,91 @@
     const ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2Y3Fnd3Bmam94aHV5aHh1aXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NzkxOTIsImV4cCI6MjA5NDA1NTE5Mn0.cSVjIjIpC9hlm8Sb5nISxUitoRHtEL0pC6ZphQ9SxLw";
     const $=id=>document.getElementById(id);
     let auth=null, logs=[];
+    let monthlyReport=null, monthlyRequest=0;
+    const apps=new Map(Array.from($("app").options,option=>[option.value,option.textContent]));
+    const numbers=new Intl.NumberFormat("id-ID");
 
     const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
     const label=value=>String(value||"-").replaceAll("_"," ");
     const when=value=>new Date(value).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"medium"});
+
+    const currentMonth=new Date(Date.now()+8*60*60*1000).toISOString().slice(0,7);
+    const previousMonth=new Date(`${currentMonth}-01T00:00:00Z`);
+    previousMonth.setUTCMonth(previousMonth.getUTCMonth()-1);
+    $("reportMonth").value=previousMonth.toISOString().slice(0,7);
+
+    const monthlyValues=row=>[
+      apps.get(row.app_id) || row.app_id,
+      row.provider,
+      row.model,
+      row.call_count,
+      row.success_count,
+      row.failure_count,
+      row.input_chars,
+      row.output_chars,
+    ];
+
+    async function loadMonthly(){
+      const requestId=++monthlyRequest;
+      const month=$("reportMonth").value;
+      monthlyReport=null;
+      $("exportMonthly").disabled=true;
+      $("monthlyRows").replaceChildren();
+      const status=$("monthlyStatus");
+      if(!auth){
+        status.textContent="Masuk sebagai admin untuk melihat rekap.";
+        return;
+      }
+      if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)){
+        status.textContent="Pilih bulan laporan.";
+        return;
+      }
+      status.textContent="Memuat rekap bulanan...";
+      try{
+        const response=await fetch(ENDPOINT,{
+          method:"POST",
+          headers:{"Content-Type":"application/json",apikey:ANON_KEY,Authorization:`Bearer ${ANON_KEY}`},
+          body:JSON.stringify({action:"usage_monthly",month,app_ids:[...apps.keys()],...auth}),
+        });
+        const data=await response.json().catch(()=>null);
+        if(!response.ok||!Array.isArray(data?.rows))throw new Error(data?.error||`HTTP ${response.status}`);
+        if(requestId!==monthlyRequest)return;
+        monthlyReport={month,rows:data.rows};
+        $("monthlyRows").innerHTML=data.rows.map(row=>`<tr>${monthlyValues(row).map(
+          value=>`<td>${esc(typeof value==="number"?numbers.format(value):value||"—")}</td>`,
+        ).join("")}</tr>`).join("");
+        const count=data.rows.reduce((sum,row)=>sum+row.call_count,0);
+        status.textContent=count
+          ? `${numbers.format(count)} panggilan AI tercatat pada bulan terpilih.`
+          : "Tidak ada panggilan AI tercatat pada bulan terpilih.";
+        $("exportMonthly").disabled=!data.rows.length;
+      }catch(error){
+        if(requestId===monthlyRequest)status.textContent=`Gagal memuat rekap bulanan. ${error.message}`;
+      }
+    }
+
+    function csvCell(value){
+      let text=String(value??"");
+      if(typeof value==="string"&&/^(?:[\t\r\n]|\s*[=+@-])/.test(text))text="'"+text;
+      return '"'+text.replaceAll('"','""')+'"';
+    }
+
+    function exportMonthly(){
+      if(!monthlyReport?.rows.length)return;
+      const {month,rows}=monthlyReport;
+      const columns=["Bulan (WITA)","Extension","App ID","Provider","Model","API call","Berhasil","Gagal","Karakter input","Karakter output"];
+      const lines=[columns,...rows.map(row=>{
+        const [extension,...usage]=monthlyValues(row);
+        return [month,extension,row.app_id,...usage];
+      })];
+      const blob=new Blob(["\uFEFF",lines.map(line=>line.map(csvCell).join(",")).join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;
+      link.download=`penggunaan-ai-${month}.csv`;
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
 
     async function copyPrompt(promptId,button){
       const value=$(promptId).textContent;
@@ -233,8 +337,11 @@
       $("empty").hidden=filtered.length>0;
     }
 
-    $("loginForm").addEventListener("submit",event=>{event.preventDefault();auth={username:$("adminUser").value.trim(),password:$("adminPass").value};$("status").textContent="";$("login").close();load()});
-    $("refresh").addEventListener("click",load);
+    function refreshStatistics(){load();loadMonthly()}
+    $("loginForm").addEventListener("submit",event=>{event.preventDefault();auth={username:$("adminUser").value.trim(),password:$("adminPass").value};$("status").textContent="";$("login").close();refreshStatistics()});
+    $("refresh").addEventListener("click",refreshStatistics);
+    $("reportMonth").addEventListener("change",loadMonthly);
+    $("exportMonthly").addEventListener("click",exportMonthly);
     $("app").addEventListener("change",load);
     $("days").addEventListener("change",load);
     $("user").addEventListener("change",render);
