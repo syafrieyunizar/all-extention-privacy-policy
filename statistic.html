@@ -13,9 +13,10 @@
     .page { max-width:1280px; margin:auto; padding:24px; }
     header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px; }
     h1 { margin:0; font-size:24px; }
-    main h2 { margin:0 0 12px; font-size:18px; }
-    .monthly { margin-bottom:32px; }
-    .monthly .filters { align-items:end; }
+    .tabs { display:flex; gap:16px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+    .tab { min-height:44px; padding:8px 4px; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); font-weight:600; }
+    .tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--ink); }
+    #monthlyPanel .filters { align-items:end; }
     .monthly-status { min-height:21px; margin:8px 0; color:var(--muted); }
     button:disabled { opacity:.5; cursor:not-allowed; }
     .sub { color:var(--muted); margin:4px 0 0; }
@@ -62,8 +63,55 @@
       <button id="refresh" class="primary">Muat ulang</button>
     </header>
 
-    <section class="monthly" aria-labelledby="monthlyTitle">
-      <h2 id="monthlyTitle">Rekap penggunaan AI bulanan</h2>
+    <div id="statisticTabs" class="tabs" role="tablist" aria-label="Jenis statistik">
+      <button type="button" id="detailsTab" class="tab" role="tab" aria-selected="true" aria-controls="detailsPanel">Detail aktivitas</button>
+      <button type="button" id="monthlyTab" class="tab" role="tab" aria-selected="false" aria-controls="monthlyPanel" tabindex="-1">Rekap bulanan</button>
+    </div>
+
+    <section id="detailsPanel" role="tabpanel" aria-labelledby="detailsTab">
+      <div class="filters">
+        <select id="app" aria-label="Aplikasi">
+          <option value="resume-medis-reviewer">Resume Medis Reviewer</option>
+          <option value="eklaim-koding-assistant">eKlaim Koding Assistant</option>
+          <option value="soap-gen">SOAP Generator</option>
+          <option value="magic-soap">Magic SOAP</option>
+          <option value="icd-search-helper">ICD Search Helper</option>
+          <option value="netmedic-rsdkh">Netmedic RSDKH</option>
+          <option value="claim-clarify">Claim Clarify</option>
+          <option value="claim-clarify-cost-correction">Claim Clarify — Perbaikan Biaya</option>
+        </select>
+        <select id="days" aria-label="Periode">
+          <option value="7">7 hari</option>
+          <option value="30" selected>30 hari</option>
+          <option value="90">90 hari</option>
+          <option value="365">1 tahun</option>
+        </select>
+        <select id="user" aria-label="User"><option value="">Semua user</option></select>
+        <select id="event" aria-label="Jenis log">
+          <option value="">Semua aktivitas</option>
+          <option value="api_call">API call</option>
+          <option value="login">Login</option>
+        </select>
+      </div>
+
+      <section class="cards">
+        <div class="card"><strong id="total">0</strong><span>Total aktivitas</span></div>
+        <div class="card"><strong id="calls">0</strong><span>API call</span></div>
+        <div class="card"><strong id="users">0</strong><span>User aktif</span></div>
+        <div class="card"><strong id="success">0%</strong><span>API berhasil</span></div>
+        <div class="card"><strong id="duration">0 dtk</strong><span>Rata-rata durasi API</span></div>
+      </section>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Waktu</th><th>User</th><th>Aktivitas</th><th>Fitur</th><th>Provider / Model</th><th>Durasi</th><th>Karakter I/O</th><th>Status</th><th>Prompt</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty">Belum ada data.</div>
+      </div>
+    </section>
+
+    <section id="monthlyPanel" role="tabpanel" aria-labelledby="monthlyTab" hidden>
       <div class="filters">
         <label>Bulan (WITA)<input type="month" id="reportMonth" required></label>
         <button type="button" id="exportMonthly" disabled>Unduh CSV</button>
@@ -76,48 +124,6 @@
         </table>
       </div>
     </section>
-
-    <h2>Detail aktivitas</h2>
-    <div class="filters">
-      <select id="app" aria-label="Aplikasi">
-        <option value="resume-medis-reviewer">Resume Medis Reviewer</option>
-        <option value="eklaim-koding-assistant">eKlaim Koding Assistant</option>
-        <option value="soap-gen">SOAP Generator</option>
-        <option value="magic-soap">Magic SOAP</option>
-        <option value="icd-search-helper">ICD Search Helper</option>
-        <option value="netmedic-rsdkh">Netmedic RSDKH</option>
-        <option value="claim-clarify">Claim Clarify</option>
-        <option value="claim-clarify-cost-correction">Claim Clarify — Perbaikan Biaya</option>
-      </select>
-      <select id="days" aria-label="Periode">
-        <option value="7">7 hari</option>
-        <option value="30" selected>30 hari</option>
-        <option value="90">90 hari</option>
-        <option value="365">1 tahun</option>
-      </select>
-      <select id="user" aria-label="User"><option value="">Semua user</option></select>
-      <select id="event" aria-label="Jenis log">
-        <option value="">Semua aktivitas</option>
-        <option value="api_call">API call</option>
-        <option value="login">Login</option>
-      </select>
-    </div>
-
-    <section class="cards">
-      <div class="card"><strong id="total">0</strong><span>Total aktivitas</span></div>
-      <div class="card"><strong id="calls">0</strong><span>API call</span></div>
-      <div class="card"><strong id="users">0</strong><span>User aktif</span></div>
-      <div class="card"><strong id="success">0%</strong><span>API berhasil</span></div>
-      <div class="card"><strong id="duration">0 dtk</strong><span>Rata-rata durasi API</span></div>
-    </section>
-
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Waktu</th><th>User</th><th>Aktivitas</th><th>Fitur</th><th>Provider / Model</th><th>Durasi</th><th>Karakter I/O</th><th>Status</th><th>Prompt</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <div id="empty" class="empty">Belum ada data.</div>
-    </div>
   </main>
 
   <dialog id="login">
@@ -338,6 +344,32 @@
     }
 
     function refreshStatistics(){load();loadMonthly()}
+
+    const tabs=Array.from($("statisticTabs").querySelectorAll('[role="tab"]'));
+    function selectTab(selected){
+      for(const tab of tabs){
+        const active=tab===selected;
+        tab.setAttribute("aria-selected",String(active));
+        tab.tabIndex=active?0:-1;
+        $(tab.getAttribute("aria-controls")).hidden=!active;
+      }
+    }
+    for(const [index,tab] of tabs.entries()){
+      tab.addEventListener("click",()=>selectTab(tab));
+      tab.addEventListener("keydown",event=>{
+        const nextIndex={
+          ArrowLeft:(index+tabs.length-1)%tabs.length,
+          ArrowRight:(index+1)%tabs.length,
+          Home:0,
+          End:tabs.length-1,
+        }[event.key];
+        if(nextIndex===undefined)return;
+        event.preventDefault();
+        selectTab(tabs[nextIndex]);
+        tabs[nextIndex].focus();
+      });
+    }
+
     $("loginForm").addEventListener("submit",event=>{event.preventDefault();auth={username:$("adminUser").value.trim(),password:$("adminPass").value};$("status").textContent="";$("login").close();refreshStatistics()});
     $("refresh").addEventListener("click",refreshStatistics);
     $("reportMonth").addEventListener("change",loadMonthly);
